@@ -295,6 +295,15 @@ function openLocked(idx) {
   popup.click(screenPos(rows()[idx]), popupData(rows()[idx]), String(idx));
 }
 
+// Clicks on links to other entries inside popups/panels
+document.addEventListener("click", function (e) {
+  var a = e.target.closest && e.target.closest('a[href^="#entry-"]');
+  if (!a) return;
+  e.preventDefault();
+  e.stopPropagation();
+  goToEntry(+a.getAttribute("href").slice(7)); // number after "#entry-"
+}, true);
+
 // ---------- search ----------
 
 function initSearch() {
@@ -789,7 +798,13 @@ function linksHtml(text) {
     var parts = line.split("|");
     var url = (parts.length > 1 ? parts.slice(1).join("|") : parts[0]).trim();
     var title = parts.length > 1 ? parts[0].trim() : url;
-    if (!/^https?:\/\//i.test(url)) return "";
+    if (!/^https?:\/\//i.test(url)) {
+      // Not a web link: treat it as the name of another entry on the map
+      var target = findEntry(url);
+      if (target === -1) return "";
+      var label = parts.length > 1 ? title : rows()[target].name;
+      return '<li><a href="#entry-' + target + '" class="entry-link">' + escapeHtml(label) + "</a></li>";
+    }
     return '<li><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">' +
       escapeHtml(title || url) + "</a></li>";
   }).filter(Boolean);
@@ -804,4 +819,23 @@ function popupData(row) {
   var copy = Object.assign({}, row);
   copy.links = linksHtml(row.links);
   return copy;
+}
+
+function findEntry(name) {
+  var n = norm(name);
+  var list = rows();
+  for (var i = 0; i < list.length; i++) {
+    if (norm(list[i].name) === n && coords(list[i])) return i;
+  }
+  return -1;
+}
+
+function goToEntry(idx) {
+  var row = rows()[idx];
+  if (!row || !coords(row)) return;
+  var cat = row.category || "";
+  if (hiddenCategories[cat]) { delete hiddenCategories[cat]; update(); } // unhide if filtered out
+  popup.clickout();
+  map.flyTo({ center: coords(row), zoom: Math.max(map.getZoom(), state.search_zoom), essential: true });
+  map.once("moveend", function () { openLocked(idx); });
 }
