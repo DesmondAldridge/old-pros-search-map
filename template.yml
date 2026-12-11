@@ -1,5 +1,5 @@
 id: old-pros-search-map
-version: 1.1.7
+version: 1.1.8
 name: Old Pros Search Map
 description: Zoomable point map with search, category colors and popups
 author: Noontide Studios
@@ -356,12 +356,18 @@ data:
     type: column
     optional: true
 
-  - name: Related links (optional)
-    description: "One per line: Title | https://link"
+  - name: Related link names
+    description: Display text for each related link, in order (e.g. 3 columns)
     dataset: points
-    key: links
-    type: column
-    optional: true
+    key: link_names
+    type: columns
+    columns: Points::F,H,J
+  - name: Related link URLs
+    description: The link for each name, in the same order (a web address, or another entry's Name)
+    dataset: points
+    key: link_urls
+    type: columns
+    columns: Points::G,I,K
 
   - Annotations
   - name: Label

@@ -161,8 +161,8 @@ export function update() {
   safely("annotations", renderAnnotations);
   safely("popup", function () {
     popup
-      .setColumnNames(rows().column_names || {})
-      .hideColumnNames(["lat", "lon", "links"])
+      .setColumnNames(Object.assign({}, rows().column_names || {}, { related_html: "Related links" }))
+      .hideColumnNames(["lat", "lon", "link_names", "link_urls", "related_html"])
       .update();
   });
 
@@ -792,32 +792,37 @@ function escapeHtml(s) {
   });
 }
 
-// "Title | https://…" per line (or separated by " ; ") → safe HTML list
-function linksHtml(text) {
-  var items = String(text || "").split(/\n|\s;\s/).map(function (line) {
-    var parts = line.split("|");
-    var url = (parts.length > 1 ? parts.slice(1).join("|") : parts[0]).trim();
-    var title = parts.length > 1 ? parts[0].trim() : url;
-    if (!/^https?:\/\//i.test(url)) {
-      // Not a web link: treat it as the name of another entry on the map
-      var target = findEntry(url);
-      if (target === -1) return "";
-      var label = parts.length > 1 ? title : rows()[target].name;
-      return '<li><a href="#entry-' + target + '" class="entry-link">' + escapeHtml(label) + "</a></li>";
-    }
-    return '<li><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">' +
-      escapeHtml(title || url) + "</a></li>";
-  }).filter(Boolean);
+// Builds the related-links list from the paired name/link columns
+function relatedLinksHtml(row) {
+  var names = row.link_names || [];
+  var urls = row.link_urls || [];
+  var items = [];
+  for (var i = 0; i < Math.max(names.length, urls.length); i++) {
+    var item = relatedItem(String(names[i] || "").trim(), String(urls[i] || "").trim());
+    if (item) items.push(item);
+  }
   if (!items.length) return "";
   return '<div class="related-links"><h4>' + escapeHtml(state.links_heading) + "</h4><ul>" +
     items.join("") + "</ul></div>";
+}
+
+function relatedItem(name, link) {
+  if (/^https?:\/\//i.test(link)) {
+    return '<li><a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">' +
+      escapeHtml(name || link) + "</a></li>";
+  }
+  // Not a web address: the link (or, if empty, the name) should be another entry's Name
+  var target = findEntry(link || name);
+  if (target === -1) return "";
+  return '<li><a href="#entry-' + target + '" class="entry-link">' +
+    escapeHtml(name || rows()[target].name) + "</a></li>";
 }
 
 // A copy of the row with the links column turned into HTML (the sheet data is untouched)
 function popupData(row) {
   if (!row) return row;
   var copy = Object.assign({}, row);
-  copy.links = linksHtml(row.links);
+  copy.related_html = relatedLinksHtml(row);
   return copy;
 }
 
