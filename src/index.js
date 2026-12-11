@@ -162,7 +162,7 @@ export function update() {
   safely("popup", function () {
     popup
       .setColumnNames(Object.assign({}, rows().column_names || {}, { related_html: "Related links" }))
-      .hideColumnNames(["lat", "lon", "link_names", "link_urls", "related_html"])
+      .hideColumnNames(["lat", "lon", "link_names", "link_urls"])
       .update();
   });
 
