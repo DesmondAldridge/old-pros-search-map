@@ -823,6 +823,7 @@ function popupData(row) {
   if (!row) return row;
   var copy = Object.assign({}, row);
   copy.related_html = relatedLinksHtml(row);
+  console.log("related links for", row.name, "→", copy.related_html, row.link_names, row.link_urls);
   return copy;
 }
 
