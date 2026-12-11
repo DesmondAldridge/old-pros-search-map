@@ -1,5 +1,5 @@
 id: old-pros-search-map
-version: 1.1.5
+version: 1.1.6
 name: Old Pros Search Map
 description: Zoomable point map with search, category colors and popups
 author: Noontide Studios
@@ -198,6 +198,10 @@ settings:
   - Popups & panels
   - property: popup
     import: "@flourish/info-popup"
+
+  - property: links_heading
+    name: Related links heading
+    type: string
   
   - Annotations
   - property: annotations_show
@@ -349,6 +353,13 @@ data:
     description: Hex color per row, e.g. #990F4B. Overrides category colors.
     dataset: points
     key: color
+    type: column
+    optional: true
+
+  - name: Related links (optional)
+    description: "One per line: Title | https://link"
+    dataset: points
+    key: links
     type: column
     optional: true
 

@@ -36,6 +36,7 @@ export var state = {
   search_category: true,
   search_info: true,
   popup: {},
+  links_heading: "Related links",
   legend_position: "bottom-left",
   legend_filter: true,
   legend_container: {},
@@ -83,7 +84,7 @@ export function draw() {
   popup.getLockedPosition(function (locked_id) {
     var row = rows()[+locked_id];
     if (!row || !coords(row)) return null;
-    return [screenPos(row), row];
+    return [screenPos(row), popupData(row)];
   });
 
   map.on("style.load", function () {
@@ -99,7 +100,7 @@ export function draw() {
     map.getCanvas().style.cursor = "pointer";
     if (idx === hoveredIdx) return;
     hoveredIdx = idx;
-    popup.mouseover(screenPos(rows()[idx]), rows()[idx]);
+    popup.mouseover(screenPos(rows()[idx]), popupData(rows()[idx]));
   });
   map.on("mouseleave", "points", function () {
     map.getCanvas().style.cursor = "";
@@ -161,7 +162,7 @@ export function update() {
   safely("popup", function () {
     popup
       .setColumnNames(rows().column_names || {})
-      .hideColumnNames(["lat", "lon"])
+      .hideColumnNames(["lat", "lon", "links"])
       .update();
   });
 
@@ -291,7 +292,7 @@ function screenPos(row) {
 }
 
 function openLocked(idx) {
-  popup.click(screenPos(rows()[idx]), rows()[idx], String(idx));
+  popup.click(screenPos(rows()[idx]), popupData(rows()[idx]), String(idx));
 }
 
 // ---------- search ----------
@@ -772,4 +773,35 @@ function linkProgram(gl, vsSource, fsSource) {
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
   return p;
+}
+
+// ---------- related links ----------
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+
+// "Title | https://…" per line (or separated by " ; ") → safe HTML list
+function linksHtml(text) {
+  var items = String(text || "").split(/\n|\s;\s/).map(function (line) {
+    var parts = line.split("|");
+    var url = (parts.length > 1 ? parts.slice(1).join("|") : parts[0]).trim();
+    var title = parts.length > 1 ? parts[0].trim() : url;
+    if (!/^https?:\/\//i.test(url)) return "";
+    return '<li><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">' +
+      escapeHtml(title || url) + "</a></li>";
+  }).filter(Boolean);
+  if (!items.length) return "";
+  return '<div class="related-links"><h4>' + escapeHtml(state.links_heading) + "</h4><ul>" +
+    items.join("") + "</ul></div>";
+}
+
+// A copy of the row with the links column turned into HTML (the sheet data is untouched)
+function popupData(row) {
+  if (!row) return row;
+  var copy = Object.assign({}, row);
+  copy.links = linksHtml(row.links);
+  return copy;
 }
