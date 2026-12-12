@@ -347,12 +347,9 @@ function initSearch() {
   }
 
   function choose(idx) {
-    var row = rows()[idx];
-    input.value = row.name;
+    input.value = rows()[idx].name;
     render([]);
-    popup.clickout();
-    map.flyTo({ center: coords(row), zoom: state.search_zoom, essential: true });
-    map.once("moveend", function () { openLocked(idx); });
+    goToEntry(idx);
   }
 
   input.addEventListener("input", function () {
@@ -863,9 +860,16 @@ function goToEntry(idx) {
   if (!row || !coords(row)) return;
   var cat = row.category || "";
   if (hiddenCategories[cat]) { delete hiddenCategories[cat]; update(); } // unhide if filtered out
+
   popup.clickout();
+
+  // Open only after BOTH the flight has ended and the old panel has finished fading out
+  var flown = false, faded = false;
+  function openWhenReady() { if (flown && faded) openLocked(idx); }
+
   map.flyTo({ center: coords(row), zoom: Math.max(map.getZoom(), state.search_zoom), essential: true });
-  map.once("moveend", function () { openLocked(idx); });
+  map.once("moveend", function () { flown = true; openWhenReady(); });
+  setTimeout(function () { faded = true; openWhenReady(); }, 400);
 }
 
 // ---------- related links: fill [[related links]] markers ----------
