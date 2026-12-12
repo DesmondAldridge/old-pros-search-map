@@ -29,6 +29,8 @@ export var state = {
   point_outline_width: 1,
   point_outline_color: "#ffffff",
   point_outline_opacity: 1,
+  spider_enabled: true,
+  spider_min_zoom: 13,
   category_colors: ["#1D6996", "#EDAD08", "#0F8554", "#CC503E", "#5F4690", "#38A6A5"],
   color_overrides: "Historic Landmark: #990F4B",
   search_placeholder: "Search locations…",
@@ -90,6 +92,7 @@ export function draw() {
   });
 
   map.on("style.load", function () {
+    spiderPos.clear();
     addPointLayer();
     captureBaseDefaults();
     mapReady = true;
@@ -114,9 +117,22 @@ export function draw() {
   // Click: lock open on a point, close when clicking empty map
   map.on("click", function (e) {
     var hits = mapReady ? map.queryRenderedFeatures(e.point, { layers: ["points"] }) : [];
-    if (hits.length) openLocked(hits[0].properties.idx);
-    else popup.clickout();
+    if (!hits.length) {
+      // First click closes an open popup/panel; the next collapses fanned points
+      if (popup.locked() != null) popup.clickout();
+      else unspiderfy();
+      return;
+    }
+    var idx = hits[0].properties.idx;
+    if (state.spider_enabled && !spiderPos.has(rows()[idx]) && map.getZoom() >= state.spider_min_zoom) {
+      var stack = stackAt(idx);
+      if (stack.length > 1) { popup.clickout(); spiderfy(stack); return; }
+    }
+    openLocked(idx);
   });
+
+  map.on("zoomstart", function () { unspiderfy(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") unspiderfy(); });
 
   // Keep a locked popup pinned to its point while the map pans/zooms
   map.on("move", function () {
@@ -203,12 +219,19 @@ function addPointLayer() {
       "circle-stroke-color": "#ffffff"
     }
   });
+  map.addSource("spider-legs", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({
+    id: "spider-legs",
+    type: "line",
+    source: "spider-legs",
+    paint: { "line-color": "#555555", "line-width": 1.5, "line-opacity": 0.8 }
+  }, "points");
 }
 
 function buildFeatures() {
   var out = [];
   rows().forEach(function (row, i) {
-    var c = coords(row);
+    var c = displayCoords(row);
     if (!c) return;
     out.push({
       type: "Feature",
@@ -291,7 +314,7 @@ function cleanHex(value) {
 // }
 
 function screenPos(row) {
-  var p = map.project(coords(row));
+  var p = map.project(displayCoords(row));
   return [p.x, p.y];
 }
 
@@ -581,7 +604,74 @@ function initLegend() {
     if (!state.legend_filter) return;
     if (hiddenCategories[d.label]) delete hiddenCategories[d.label];
     else hiddenCategories[d.label] = true;
-    popup.clickout(); // close a popup that may belong to a now-hidden point
+    popup.clickout();
+    // ---------- overlapping points (spiderfy) ----------
+
+    var spiderPos = new Map(); // row → fanned-out [lng, lat] while spread
+
+    function displayCoords(row) {
+      return spiderPos.get(row) || coords(row);
+    }
+
+    // All visible points overlapping the clicked one (centres within one radius)
+    function stackAt(idx) {
+      var list = rows();
+      var p = map.project(coords(list[idx]));
+      var r = currentRadius() + (+state.point_outline_width || 0);
+      var out = [];
+      list.forEach(function (row, i) {
+        var c = coords(row);
+        if (!c || hiddenCategories[row.category || ""]) return;
+        var q = map.project(c);
+        if (Math.hypot(q.x - p.x, q.y - p.y) <= r) out.push(i);
+      });
+      return out;
+    }
+
+    function spiderfy(indices) {
+      unspiderfy(true);
+      var list = rows();
+      var r = currentRadius() + (+state.point_outline_width || 0);
+      var cx = 0, cy = 0;
+      indices.forEach(function (i) {
+        var q = map.project(coords(list[i]));
+        cx += q.x; cy += q.y;
+      });
+      cx /= indices.length;
+      cy /= indices.length;
+
+      // Ring big enough that the fanned points don't touch each other
+      var ring = Math.max(r * 2.5, indices.length * (2 * r + 6) / (2 * Math.PI));
+      var centre = map.unproject([cx, cy]);
+      var legs = [];
+
+      indices.forEach(function (i, k) {
+        var a = -Math.PI / 2 + k * 2 * Math.PI / indices.length; // start at 12 o'clock
+        var ll = map.unproject([cx + ring * Math.cos(a), cy + ring * Math.sin(a)]);
+        spiderPos.set(list[i], [ll.lng, ll.lat]);
+        legs.push({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: [[centre.lng, centre.lat], [ll.lng, ll.lat]] }
+        });
+      });
+
+      map.getSource("spider-legs").setData({ type: "FeatureCollection", features: legs });
+      refreshPoints();
+    }
+
+    function unspiderfy(quiet) {
+      if (!spiderPos.size) return;
+      spiderPos.clear();
+      var legs = map.getSource("spider-legs");
+      if (legs) legs.setData({ type: "FeatureCollection", features: [] });
+      if (!quiet) refreshPoints();
+    }
+
+    function refreshPoints() {
+      if (!mapReady) return;
+      map.getSource("points").setData({ type: "FeatureCollection", features: buildFeatures() });
+      map.triggerRepaint(); // redraws the multiply layer too
+    } // close a popup that may belong to a now-hidden point
     update();
   });
 }
@@ -754,7 +844,7 @@ function multiplyVertices() {
   var colors = categoryColors();
   var out = [];
   rows().forEach(function (row) {
-    var c = coords(row);
+    var c = displayCoords(row);
     var cat = row.category || "";
     if (!c || hiddenCategories[cat]) return;
     var p = map.project(c);
