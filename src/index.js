@@ -66,6 +66,7 @@ var mapReady = false;
 var annotationMarkers = [];
 var legendContainer, legendCategorical;
 var hiddenCategories = {};
+var relatedIdx = null; // which entry the open panel belongs to
 
 export function draw() {
   currentStyle = state.map_style;
@@ -100,6 +101,7 @@ export function draw() {
     map.getCanvas().style.cursor = "pointer";
     if (idx === hoveredIdx) return;
     hoveredIdx = idx;
+    if (popup.locked() == null) relatedIdx = idx;
     popup.mouseover(screenPos(rows()[idx]), popupData(rows()[idx]));
   });
   map.on("mouseleave", "points", function () {
@@ -124,6 +126,7 @@ export function draw() {
   map.on("resize", updateAnnotationVisibility);
 
   safely("legend setup", initLegend);
+  watchRelatedSlots();
   initSearch();
 }
 
@@ -161,7 +164,7 @@ export function update() {
   safely("annotations", renderAnnotations);
   safely("popup", function () {
     popup
-      .setColumnNames(Object.assign({}, rows().column_names || {}, { related_html: "Related links" }))
+      .setColumnNames(rows().column_names || {})
       .hideColumnNames(["lat", "lon", "link_names", "link_urls"])
       .update();
   });
@@ -292,6 +295,7 @@ function screenPos(row) {
 }
 
 function openLocked(idx) {
+  relatedIdx = idx;
   popup.click(screenPos(rows()[idx]), popupData(rows()[idx]), String(idx));
 }
 
@@ -822,8 +826,6 @@ function relatedItem(name, link) {
 function popupData(row) {
   if (!row) return row;
   var copy = Object.assign({}, row);
-  copy.related_html = relatedLinksHtml(row);
-  console.log("related links for", row.name, "→", copy.related_html, row.link_names, row.link_urls);
   return copy;
 }
 
@@ -844,4 +846,35 @@ function goToEntry(idx) {
   popup.clickout();
   map.flyTo({ center: coords(row), zoom: Math.max(map.getZoom(), state.search_zoom), essential: true });
   map.once("moveend", function () { openLocked(idx); });
+}
+
+// ---------- related links: fill [[related links]] markers ----------
+
+var RELATED_MARKER = "[[related links]]";
+
+function watchRelatedSlots() {
+  var queued = false;
+  new MutationObserver(function () {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; fillRelatedSlots(); });
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+function fillRelatedSlots() {
+  var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  var hits = [];
+  while (walker.nextNode()) {
+    if (walker.currentNode.nodeValue.toLowerCase().indexOf(RELATED_MARKER) !== -1) hits.push(walker.currentNode);
+  }
+  hits.forEach(function (textNode) {
+    var pos = textNode.nodeValue.toLowerCase().indexOf(RELATED_MARKER);
+    var after = textNode.splitText(pos);                       // text from the marker onwards
+    after.nodeValue = after.nodeValue.slice(RELATED_MARKER.length); // drop the marker itself
+    var holder = document.createElement("div");
+    holder.className = "related-links-slot";
+    var row = relatedIdx != null ? rows()[relatedIdx] : null;
+    holder.innerHTML = row ? relatedLinksHtml(row) : "";
+    after.parentNode.insertBefore(holder, after);
+  });
 }
