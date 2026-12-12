@@ -298,6 +298,16 @@ function screenPos(row) {
 function openLocked(idx) {
   relatedIdx = idx;
   popup.click(screenPos(rows()[idx]), popupData(rows()[idx]), String(idx));
+  // New content starts at the top, even if the panel was scrolled before
+  requestAnimationFrame(scrollPanelsToTop);
+  setTimeout(scrollPanelsToTop, 200); // again once images/layout have settled
+}
+
+function scrollPanelsToTop() {
+  var els = document.querySelectorAll("*");
+  for (var i = 0; i < els.length; i++) {
+    if (els[i].scrollTop > 0) els[i].scrollTop = 0;
+  }
 }
 
 // Clicks on links to other entries inside popups/panels
