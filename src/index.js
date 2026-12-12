@@ -604,74 +604,8 @@ function initLegend() {
     if (!state.legend_filter) return;
     if (hiddenCategories[d.label]) delete hiddenCategories[d.label];
     else hiddenCategories[d.label] = true;
-    popup.clickout();
-    // ---------- overlapping points (spiderfy) ----------
-
-    var spiderPos = new Map(); // row → fanned-out [lng, lat] while spread
-
-    function displayCoords(row) {
-      return spiderPos.get(row) || coords(row);
-    }
-
-    // All visible points overlapping the clicked one (centres within one radius)
-    function stackAt(idx) {
-      var list = rows();
-      var p = map.project(coords(list[idx]));
-      var r = currentRadius() + (+state.point_outline_width || 0);
-      var out = [];
-      list.forEach(function (row, i) {
-        var c = coords(row);
-        if (!c || hiddenCategories[row.category || ""]) return;
-        var q = map.project(c);
-        if (Math.hypot(q.x - p.x, q.y - p.y) <= r) out.push(i);
-      });
-      return out;
-    }
-
-    function spiderfy(indices) {
-      unspiderfy(true);
-      var list = rows();
-      var r = currentRadius() + (+state.point_outline_width || 0);
-      var cx = 0, cy = 0;
-      indices.forEach(function (i) {
-        var q = map.project(coords(list[i]));
-        cx += q.x; cy += q.y;
-      });
-      cx /= indices.length;
-      cy /= indices.length;
-
-      // Ring big enough that the fanned points don't touch each other
-      var ring = Math.max(r * 2.5, indices.length * (2 * r + 6) / (2 * Math.PI));
-      var centre = map.unproject([cx, cy]);
-      var legs = [];
-
-      indices.forEach(function (i, k) {
-        var a = -Math.PI / 2 + k * 2 * Math.PI / indices.length; // start at 12 o'clock
-        var ll = map.unproject([cx + ring * Math.cos(a), cy + ring * Math.sin(a)]);
-        spiderPos.set(list[i], [ll.lng, ll.lat]);
-        legs.push({
-          type: "Feature",
-          geometry: { type: "LineString", coordinates: [[centre.lng, centre.lat], [ll.lng, ll.lat]] }
-        });
-      });
-
-      map.getSource("spider-legs").setData({ type: "FeatureCollection", features: legs });
-      refreshPoints();
-    }
-
-    function unspiderfy(quiet) {
-      if (!spiderPos.size) return;
-      spiderPos.clear();
-      var legs = map.getSource("spider-legs");
-      if (legs) legs.setData({ type: "FeatureCollection", features: [] });
-      if (!quiet) refreshPoints();
-    }
-
-    function refreshPoints() {
-      if (!mapReady) return;
-      map.getSource("points").setData({ type: "FeatureCollection", features: buildFeatures() });
-      map.triggerRepaint(); // redraws the multiply layer too
-    } // close a popup that may belong to a now-hidden point
+    popup.clickout(); // close a popup that may belong to a now-hidden point
+    unspiderfy();
     update();
   });
 }
@@ -991,4 +925,72 @@ function fillRelatedSlots() {
     holder.innerHTML = row ? relatedLinksHtml(row) : "";
     after.parentNode.insertBefore(holder, after);
   });
+}
+
+// ---------- overlapping points (spiderfy) ----------
+
+var spiderPos = new Map(); // row → fanned-out [lng, lat] while spread
+
+function displayCoords(row) {
+  return spiderPos.get(row) || coords(row);
+}
+
+// All visible points overlapping the clicked one (centres within one radius)
+function stackAt(idx) {
+  var list = rows();
+  var p = map.project(coords(list[idx]));
+  var r = currentRadius() + (+state.point_outline_width || 0);
+  var out = [];
+  list.forEach(function (row, i) {
+    var c = coords(row);
+    if (!c || hiddenCategories[row.category || ""]) return;
+    var q = map.project(c);
+    if (Math.hypot(q.x - p.x, q.y - p.y) <= r) out.push(i);
+  });
+  return out;
+}
+
+function spiderfy(indices) {
+  unspiderfy(true);
+  var list = rows();
+  var r = currentRadius() + (+state.point_outline_width || 0);
+  var cx = 0, cy = 0;
+  indices.forEach(function (i) {
+    var q = map.project(coords(list[i]));
+    cx += q.x; cy += q.y;
+  });
+  cx /= indices.length;
+  cy /= indices.length;
+
+  // Ring big enough that the fanned points don't touch each other
+  var ring = Math.max(r * 2.5, indices.length * (2 * r + 6) / (2 * Math.PI));
+  var centre = map.unproject([cx, cy]);
+  var legs = [];
+
+  indices.forEach(function (i, k) {
+    var a = -Math.PI / 2 + k * 2 * Math.PI / indices.length; // start at 12 o'clock
+    var ll = map.unproject([cx + ring * Math.cos(a), cy + ring * Math.sin(a)]);
+    spiderPos.set(list[i], [ll.lng, ll.lat]);
+    legs.push({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates: [[centre.lng, centre.lat], [ll.lng, ll.lat]] }
+    });
+  });
+
+  map.getSource("spider-legs").setData({ type: "FeatureCollection", features: legs });
+  refreshPoints();
+}
+
+function unspiderfy(quiet) {
+  if (!spiderPos.size) return;
+  spiderPos.clear();
+  var legs = map.getSource("spider-legs");
+  if (legs) legs.setData({ type: "FeatureCollection", features: [] });
+  if (!quiet) refreshPoints();
+}
+
+function refreshPoints() {
+  if (!mapReady) return;
+  map.getSource("points").setData({ type: "FeatureCollection", features: buildFeatures() });
+  map.triggerRepaint(); // redraws the multiply layer too
 }
