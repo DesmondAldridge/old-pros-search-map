@@ -1,5 +1,5 @@
 id: old-pros-search-map
-version: 1.2.1
+version: 1.2.2
 name: Old Pros Search Map
 description: Zoomable point map with search, category colors and popups
 author: Noontide Studios
@@ -202,6 +202,11 @@ settings:
   - property: links_heading
     name: Related links heading
     type: string
+  
+  - property: links_prefer_entries
+    name: Related links fly to map entries
+    description: When a link's name matches an entry on the map, fly there instead of opening the website
+    type: boolean
   
   - Annotations
   - property: annotations_show

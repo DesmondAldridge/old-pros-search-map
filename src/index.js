@@ -37,6 +37,7 @@ export var state = {
   search_info: true,
   popup: {},
   links_heading: "Related links",
+  links_prefer_entries: true,
   legend_position: "bottom-left",
   legend_filter: true,
   legend_container: {},
@@ -811,15 +812,24 @@ function relatedLinksHtml(row) {
 }
 
 function relatedItem(name, link) {
-  if (/^https?:\/\//i.test(link)) {
+  var isUrl = /^https?:\/\//i.test(link);
+
+  // Fly to a matching entry on the map: always for non-URL links,
+  // and for URL links too when the setting is on
+  if (!isUrl || state.links_prefer_entries) {
+    var target = findEntry(isUrl ? name : (link || name));
+    if (target !== -1) {
+      return '<li><a href="#entry-' + target + '" class="entry-link">' +
+        escapeHtml(name || rows()[target].name) + "</a></li>";
+    }
+  }
+
+  // Otherwise open the website
+  if (isUrl) {
     return '<li><a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">' +
       escapeHtml(name || link) + "</a></li>";
   }
-  // Not a web address: the link (or, if empty, the name) should be another entry's Name
-  var target = findEntry(link || name);
-  if (target === -1) return "";
-  return '<li><a href="#entry-' + target + '" class="entry-link">' +
-    escapeHtml(name || rows()[target].name) + "</a></li>";
+  return "";
 }
 
 // A copy of the row with the links column turned into HTML (the sheet data is untouched)
